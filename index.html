@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wastewater Monitoring Dashboard</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.6.1/socket.io.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #3498db;
+            --success: #2ecc71;
+            --warning: #f39c12;
+            --danger: #e74c3c;
+            --light: #ecf0f1;
+            --dark: #34495e;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background-color: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            background: linear-gradient(135deg, var(--primary), var(--dark));
+            color: white;
+            padding: 20px 0;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 20px;
+        }
+        
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .logo i {
+            font-size: 2.5rem;
+        }
+        
+        .logo h1 {
+            font-size: 1.8rem;
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background-color: rgba(255, 255, 255, 0.2);
+            padding: 8px 15px;
+            border-radius: 20px;
+        }
+        
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: var(--success);
+            animation: pulse 2s infinite;
+        }
+        
+        .status-dot.offline {
+            background-color: var(--danger);
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #ddd;
+            padding-bottom: 0;
+        }
+        
+        .tab {
+            padding: 12px 24px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--dark);
+            transition: all 0.3s;
+            border-bottom: 3px solid transparent;
+        }
+        
+        .tab.active {
+            color: var(--secondary);
+            border-bottom-color: var(--secondary);
+        }
+        
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .card {
+            background-color: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+            transition: transform 0.3s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .card-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: var(--primary);
+        }
+        
+        .sensor-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            text-align: center;
+            margin: 15px 0;
+        }
+        
+        .sensor-status {
+            text-align: center;
+            font-weight: 500;
+            padding: 5px 10px;
+            border-radius: 20px;
+            display: inline-block;
+        }
+        
+        .normal {
+            background-color: rgba(46, 204, 113, 0.2);
+            color: var(--success);
+        }
+        
+        .warning {
+            background-color: rgba(243, 156, 18, 0.2);
+            color: var(--warning);
+        }
+        
+        .danger {
+            background-color: rgba(231, 76, 60, 0.2);
+            color: var(--danger);
+        }
+        
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+        
+        .mode-toggle {
+            display: flex;
+            justify-content: center;
+            margin: 20px 0;
+        }
+        
+        .mode-btn {
+            padding: 10px 30px;
+            border: none;
+            background-color: var(--light);
+            color: var(--dark);
+            font-weight: 600;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .mode-btn.active {
+            background-color: var(--secondary);
+            color: white;
+        }
+        
+        .mode-btn:first-child {
+            border-top-right-radius: 0;
+            border-bottom-right-radius: 0;
+        }
+        
+        .mode-btn:last-child {
+            border-top-left-radius: 0;
+            border-bottom-left-radius: 0;
+        }
+        
+        .pump-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        
+        .pump-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+        }
+        
+        .pump-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .pump-icon {
+            font-size: 1.5rem;
+            color: var(--dark);
+        }
+        
+        .btn {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            min-width: 60px;
+        }
+        
+        .btn-on {
+            background-color: var(--success);
+            color: white;
+        }
+        
+        .btn-off {
+            background-color: var(--danger);
+            color: white;
+        }
+        
+        .btn-primary {
+            background-color: var(--secondary);
+            color: white;
+        }
+        
+        .btn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .btn:not(:disabled):hover {
+            opacity: 0.8;
+            transform: scale(1.05);
+        }
+        
+        .system-status .pump-item {
+            background-color: transparent;
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .system-status .pump-item:last-child {
+            border-bottom: none;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-top: 20px;
+        }
+        
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        
+        .history-table th,
+        .history-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        
+        .history-table th {
+            background-color: var(--light);
+            font-weight: 600;
+            color: var(--dark);
+        }
+        
+        .history-table tr:hover {
+            background-color: #f8f9fa;
+        }
+        
+        .pagination {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .pagination button {
+            padding: 8px 16px;
+            border: 1px solid var(--secondary);
+            background: white;
+            color: var(--secondary);
+            cursor: pointer;
+            border-radius: 5px;
+            transition: all 0.3s;
+        }
+        
+        .pagination button:hover:not(:disabled) {
+            background: var(--secondary);
+            color: white;
+        }
+        
+        .pagination button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, var(--secondary), var(--primary));
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            margin: 10px 0;
+        }
+        
+        .stat-label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        
+        footer {
+            text-align: center;
+            margin-top: 30px;
+            padding: 20px;
+            color: var(--dark);
+            font-size: 0.9rem;
+        }
+        
+        .alert {
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            display: none;
+        }
+        
+        .alert.show {
+            display: block;
+        }
+        
+        .alert-info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border-left: 4px solid #17a2b8;
+        }
+        
+        .alert-success {
+            background-color: #d4edda;
+            color: #155724;
+            border-left: 4px solid #28a745;
+        }
+        
+        .alert-error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border-left: 4px solid #dc3545;
+        }
+        
+        .filter-bar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+        
+        .filter-bar select,
+        .filter-bar input {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        
+        @media (max-width: 768px) {
+            .header-content {
+                flex-direction: column;
+                gap: 15px;
+            }
+            
+            .dashboard, .controls {
+                grid-template-columns: 1fr;
+            }
+            
+            .tabs {
+                overflow-x: auto;
+            }
+            
+            .filter-bar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <div class="logo">
+                    <i class="fas fa-tint"></i>
+                    <h1>Wastewater Monitoring</h1>
+                </div>
+                <div class="status-indicator">
+                    <div class="status-dot offline" id="connectionStatus"></div>
+                    <span id="connectionText">Menghubungkan...</span>
+                </div>
+            </div>
+        </header>
+        
+        <div class="alert alert-info" id="alertBox">
+            <span id="alertMessage"></span>
+        </div>
+        
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('monitoring')">
+                <i class="fas fa-gauge"></i> Monitoring
+            </button>
+            <button class="tab" onclick="switchTab('history')">
+                <i class="fas fa-history"></i> Riwayat Data
+            </button>
+            <button class="tab" onclick="switchTab('statistics')">
+                <i class="fas fa-chart-bar"></i> Statistik
+            </button>
+            <button class="tab" onclick="switchTab('logs')">
+                <i class="fas fa-list"></i> Log Aktivitas
+            </button>
+        </div>
+        
+        <!-- Tab: Monitoring -->
+        <div id="monitoring" class="tab-content active">
+            <div class="mode-toggle">
+                <button class="mode-btn active" id="autoMode">Mode Otomatis</button>
+                <button class="mode-btn" id="manualMode">Mode Manual</button>
+            </div>
+            
+            <div class="dashboard">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Sensor pH</div>
+                        <i class="fas fa-vial" style="color: #9b59b6;"></i>
+                    </div>
+                    <div class="sensor-value" id="phValue">--</div>
+                    <div style="text-align: center;">
+                        <span class="sensor-status" id="phStatus">Menunggu data...</span>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Sensor TDS</div>
+                        <i class="fas fa-water" style="color: #3498db;"></i>
+                    </div>
+                    <div class="sensor-value" id="tdsValue">--</div>
+                    <div style="text-align: center;">
+                        <span class="sensor-status" id="tdsStatus">Menunggu data...</span>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Sensor DO</div>
+                        <i class="fas fa-wind" style="color: #1abc9c;"></i>
+                    </div>
+                    <div class="sensor-value" id="doValue">--</div>
+                    <div style="text-align: center;">
+                        <span class="sensor-status" id="doStatus">Menunggu data...</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="controls">
+                <div class="control-card">
+                    <div class="card-header">
+                        <div class="card-title">Kontrol Pompa</div>
+                    </div>
+                    
+                    <div class="pump-controls">
+                        <div class="pump-item">
+                            <div class="pump-info">
+                                <i class="fas fa-exchange-alt pump-icon"></i>
+                                <span class="pump-name">Penetral pH</span>
+                            </div>
+                            <button class="btn btn-off" id="phPumpBtn" disabled>OFF</button>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <div class="pump-info">
+                                <i class="fas fa-tint pump-icon"></i>
+                                <span class="pump-name">Penetral TDS</span>
+                            </div>
+                            <button class="btn btn-off" id="tdsPumpBtn" disabled>OFF</button>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <div class="pump-info">
+                                <i class="fas fa-box pump-icon"></i>
+                                <span class="pump-name">Pembuangan ke Box</span>
+                            </div>
+                            <button class="btn btn-off" id="boxPumpBtn" disabled>OFF</button>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <div class="pump-info">
+                                <i class="fas fa-trash pump-icon"></i>
+                                <span class="pump-name">Pembuangan Akhir</span>
+                            </div>
+                            <button class="btn btn-off" id="finalPumpBtn" disabled>OFF</button>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <div class="pump-info">
+                                <i class="fas fa-fan pump-icon"></i>
+                                <span class="pump-name">Aerator</span>
+                            </div>
+                            <button class="btn btn-off" id="aeratorBtn" disabled>OFF</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="control-card">
+                    <div class="card-header">
+                        <div class="card-title">Status Sistem</div>
+                        <i class="fas fa-info-circle" style="color: var(--secondary);"></i>
+                    </div>
+                    
+                    <div class="system-status">
+                        <div class="pump-item">
+                            <span>Mode Operasi:</span>
+                            <span id="operationMode" style="font-weight: 600;">Otomatis</span>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <span>Update Terakhir:</span>
+                            <span id="lastUpdate">--</span>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <span>Pompa pH:</span>
+                            <span id="phPumpStatus" class="sensor-status">--</span>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <span>Pompa TDS:</span>
+                            <span id="tdsPumpStatus" class="sensor-status">--</span>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <span>Pompa Box:</span>
+                            <span id="boxPumpStatus" class="sensor-status">--</span>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <span>Pompa Akhir:</span>
+                            <span id="finalPumpStatus" class="sensor-status">--</span>
+                        </div>
+                        
+                        <div class="pump-item">
+                            <span>Aerator:</span>
+                            <span id="aeratorStatus" class="sensor-status">--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tab: History -->
+        <div id="history" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Riwayat Data Sensor</div>
+                    <button class="btn btn-primary" onclick="exportData()">
+                        <i class="fas fa-download"></i> Export CSV
+                    </button>
+                </div>
+                
+                <div class="filter-bar">
+                    <label>Tampilkan:</label>
+                    <select id="historyLimit" onchange="loadHistory()">
+                        <option value="50">50 data</option>
+                        <option value="100" selected>100 data</option>
+                        <option value="200">200 data</option>
+                        <option value="500">500 data</option>
+                    </select>
+                </div>
+                
+                <div style="overflow-x: auto;">
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th>No</th>
+                                <th>Waktu</th>
+                                <th>pH</th>
+                                <th>TDS</th>
+                                <th>DO</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody">
+                            <tr>
+                                <td colspan="5" style="text-align: center;">Loading...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <div class="pagination" id="historyPagination"></div>
+            </div>
+        </div>
+        
+        <!-- Tab: Statistics -->
+        <div id="statistics" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Statistik Data</div>
+                    <select id="statsPeriod" onchange="loadStatistics()">
+                        <option value="day" selected>Hari Ini</option>
+                        <option value="week">7 Hari Terakhir</option>
+                        <option value="month">30 Hari Terakhir</option>
+                    </select>
+                </div>
+                
+                <div class="stats-grid" id="statsGrid">
+                    <div class="stat-card">
+                        <div class="stat-label">Total Pembacaan</div>
+                        <div class="stat-value" id="totalReadings">--</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">pH Rata-rata</div>
+                        <div class="stat-value" id="avgPh">--</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">TDS Rata-rata</div>
+                        <div class="stat-value" id="avgTds">--</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">DO Rata-rata</div>
+                        <div class="stat-value" id="avgDo">--</div>
+                    </div>
+                </div>
+                
+                <div class="card-header">
+                    <div class="card-title">Grafik Trend (24 Jam Terakhir)</div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="trendChart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tab: Logs -->
+        <div id="logs" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Log Aktivitas</div>
+                    <button class="btn btn-primary" onclick="loadLogs()">
+                        <i class="fas fa-sync"></i> Refresh
+                    </button>
+                </div>
+                
+                <div class="filter-bar">
+                    <label>Filter:</label>
+                    <select id="logType" onchange="loadLogs()">
+                        <option value="">Semua</option>
+                        <option value="sensor_update">Update Sensor</option>
+                        <option value="pump_update">Update Pompa</option>
+                        <option value="pump_auto_update">Auto Pompa</option>
+                        <option value="config_update">Update Konfigurasi</option>
+                    </select>
+                </div>
+                
+                <div style="overflow-x: auto;">
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th>Waktu</th>
+                                <th>Tipe</th>
+                                <th>Deskripsi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="logsTableBody">
+                            <tr>
+                                <td colspan="3" style="text-align: center;">Loading...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <footer>
+            <p>Wastewater Monitoring System &copy; 2025 | Real Time Monitoring And Control</p>
+        </footer>
+    </div>
+
+    <script>
+        // Configuration - DIUBAH KE PORT 3001
+        const API_URL = 'http://localhost:3001';
+        const socket = io(API_URL);
+        
+        let isAutoMode = true;
+        let trendChart = null;
+        let currentPage = 0;
+        
+        // Elements
+        const connectionStatusEl = document.getElementById('connectionStatus');
+        const connectionTextEl = document.getElementById('connectionText');
+        const lastUpdateEl = document.getElementById('lastUpdate');
+        const operationModeEl = document.getElementById('operationMode');
+        const alertBox = document.getElementById('alertBox');
+        const alertMessage = document.getElementById('alertMessage');
+        
+        const phValueEl = document.getElementById('phValue');
+        const tdsValueEl = document.getElementById('tdsValue');
+        const doValueEl = document.getElementById('doValue');
+        
+        const phStatusEl = document.getElementById('phStatus');
+        const tdsStatusEl = document.getElementById('tdsStatus');
+        const doStatusEl = document.getElementById('doStatus');
+        
+        const pumpStatusElements = {
+            phPump: document.getElementById('phPumpStatus'),
+            tdsPump: document.getElementById('tdsPumpStatus'),
+            boxPump: document.getElementById('boxPumpStatus'),
+            finalPump: document.getElementById('finalPumpStatus'),
+            aerator: document.getElementById('aeratorStatus')
+        };
+        
+        const pumpButtons = {
+            phPump: document.getElementById('phPumpBtn'),
+            tdsPump: document.getElementById('tdsPumpBtn'),
+            boxPump: document.getElementById('boxPumpBtn'),
+            finalPump: document.getElementById('finalPumpBtn'),
+            aerator: document.getElementById('aeratorBtn')
+        };
+        
+        // Tab switching
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            
+            event.target.closest('.tab').classList.add('active');
+            document.getElementById(tabName).classList.add('active');
+            
+            // Load data when switching to specific tabs
+            if (tabName === 'history') loadHistory();
+            if (tabName === 'statistics') {
+                loadStatistics();
+                loadTrendChart();
+            }
+            if (tabName === 'logs') loadLogs();
+        }
+        
+        // Show alert
+        function showAlert(message, type = 'info') {
+            alertMessage.textContent = message;
+            alertBox.className = `alert alert-${type} show`;
+            setTimeout(() => alertBox.classList.remove('show'), 3000);
+        }
+        
+        // Socket.IO handlers
+        socket.on('connect', () => {
+            console.log('Connected to server');
+            updateConnectionStatus(true);
+            showAlert('Terhubung ke server', 'success');
+            loadInitialData();
+        });
+        
+        socket.on('disconnect', () => {
+            console.log('Disconnected from server');
+            updateConnectionStatus(false);
+            showAlert('Koneksi terputus dari server', 'error');
+        });
+        
+        socket.on('sensor_update', (data) => {
+            updateSensorDisplay(data);
+        });
+        
+        socket.on('pump_update', (data) => {
+            console.log('🔄 Received pump update:', data);
+            updatePumpDisplay(data);
+        });
+
+        // NEW: Control mode update handler
+        socket.on('control_mode_update', (data) => {
+            console.log('Control mode updated:', data.mode);
+            isAutoMode = data.mode === 'auto';
+            updateModeUI();
+            showAlert(`Mode diubah ke ${isAutoMode ? 'Otomatis' : 'Manual'}`, 'success');
+        });
+        
+        // Update connection status
+        function updateConnectionStatus(connected) {
+            connectionStatusEl.className = connected ? 'status-dot' : 'status-dot offline';
+            connectionTextEl.textContent = connected ? 'Terhubung' : 'Offline';
+        }
+        
+        // Load initial data - IMPROVED VERSION
+        async function loadInitialData() {
+            try {
+                // Load latest sensor data
+                const sensorRes = await fetch(`${API_URL}/api/sensors/latest`);
+                const sensorData = await sensorRes.json();
+                if (sensorData.success && sensorData.data) {
+                    updateSensorDisplay(sensorData.data);
+                }
+                
+                // Load pump status
+                const pumpRes = await fetch(`${API_URL}/api/pumps`);
+                const pumpData = await pumpRes.json();
+                if (pumpData.success) {
+                    pumpData.data.forEach(pump => updatePumpDisplay(pump));
+                }
+                
+                // Load control mode - NEW IMPROVED VERSION
+                const modeRes = await fetch(`${API_URL}/api/control-mode`);
+                const modeData = await modeRes.json();
+                if (modeData.success) {
+                    isAutoMode = modeData.data.mode === 'auto';
+                    updateModeUI();
+                }
+                
+            } catch (error) {
+                console.error('Error loading initial data:', error);
+                showAlert('Gagal memuat data awal', 'error');
+            }
+        }
+        
+        // Update sensor display - SUPER SAFE VERSION
+        function updateSensorDisplay(data) {
+            console.log('Raw sensor data:', data);
+            
+            if (data.ph_value !== undefined && data.ph_value !== null) {
+                // Convert to number dengan safety check
+                const phValue = parseFloat(data.ph_value);
+                phValueEl.textContent = !isNaN(phValue) ? phValue.toFixed(1) : '--';
+                updateSensorStatus(phValue, 'ph');
+            } else {
+                phValueEl.textContent = '--';
+                phStatusEl.textContent = 'No data';
+                phStatusEl.className = 'sensor-status warning';
+            }
+            
+            if (data.tds_value !== undefined && data.tds_value !== null) {
+                const tdsValue = parseInt(data.tds_value);
+                tdsValueEl.textContent = !isNaN(tdsValue) ? tdsValue : '--';
+                updateSensorStatus(tdsValue, 'tds');
+            } else {
+                tdsValueEl.textContent = '--';
+                tdsStatusEl.textContent = 'No data';
+                tdsStatusEl.className = 'sensor-status warning';
+            }
+            
+            if (data.do_value !== undefined && data.do_value !== null) {
+                const doValue = parseFloat(data.do_value);
+                doValueEl.textContent = !isNaN(doValue) ? doValue.toFixed(1) : '--';
+                updateSensorStatus(doValue, 'do');
+            } else {
+                doValueEl.textContent = '--';
+                doStatusEl.textContent = 'No data';
+                doStatusEl.className = 'sensor-status warning';
+            }
+            
+            lastUpdateEl.textContent = new Date().toLocaleTimeString('id-ID');
+        }
+
+        // Update sensor status - SUPER SAFE VERSION
+        function updateSensorStatus(value, type) {
+            // Skip jika value invalid
+            if (value === undefined || value === null || isNaN(value)) {
+                return;
+            }
+            
+            let statusEl, normalRange, warningRange;
+            
+            switch(type) {
+                case 'ph':
+                    statusEl = phStatusEl;
+                    normalRange = { min: 6.5, max: 8.5 };
+                    warningRange = { min: 6.4, max: 9.0 };
+                    break;
+                case 'tds':
+                    statusEl = tdsStatusEl;
+                    normalRange = { max: 650 };
+                    warningRange = { max: 800 };
+                    break;
+                case 'do':
+                    statusEl = doStatusEl;
+                    normalRange = { min: 2.0 };
+                    warningRange = { min: 1.0 };
+                    break;
+            }
+            
+            if ((normalRange.min === undefined || value >= normalRange.min) && 
+                (normalRange.max === undefined || value <= normalRange.max)) {
+                statusEl.textContent = 'Normal';
+                statusEl.className = 'sensor-status normal';
+            } else if ((warningRange.min === undefined || value >= warningRange.min) && 
+                    (warningRange.max === undefined || value <= warningRange.max)) {
+                statusEl.textContent = 'Perhatian';
+                statusEl.className = 'sensor-status warning';
+            } else {
+                statusEl.textContent = 'Bahaya';
+                statusEl.className = 'sensor-status danger';
+            }
+        }
+
+        // Update pump display
+        function updatePumpDisplay(pumpData) {
+            const button = pumpButtons[pumpData.pump_name];
+            const statusEl = pumpStatusElements[pumpData.pump_name];
+            
+            if (button) {
+                button.textContent = pumpData.status ? 'ON' : 'OFF';
+                button.className = pumpData.status ? 'btn btn-on' : 'btn btn-off';
+                button.disabled = isAutoMode;
+            }
+            
+            if (statusEl) {
+                statusEl.textContent = pumpData.status ? 'Aktif' : 'Nonaktif';
+                statusEl.className = `sensor-status ${pumpData.status ? 'warning' : 'normal'}`;
+            }
+        }
+
+        // Toggle pump
+        async function togglePump(pumpName) {
+            if (isAutoMode) {
+                showAlert('Tidak bisa mengontrol pompa di mode otomatis', 'error');
+                return;
+            }
+            
+            const button = pumpButtons[pumpName];
+            const newStatus = button.textContent === 'OFF';
+            
+            try {
+                const res = await fetch(`${API_URL}/api/pumps/${pumpName}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: newStatus })
+                });
+                
+                const data = await res.json();
+                if (data.success) {
+                    showAlert(`Pompa ${pumpName} berhasil ${newStatus ? 'dihidupkan' : 'dimatikan'}`, 'success');
+                    // Force update display setelah API call
+                    updatePumpDisplay(data.data);
+                } else {
+                    showAlert('Gagal mengubah status pompa', 'error');
+                }
+            } catch (error) {
+                console.error('Error toggling pump:', error);
+                showAlert('Terjadi kesalahan saat mengubah status pompa', 'error');
+            }
+        }
+        
+        // Toggle mode - IMPROVED VERSION
+        async function toggleMode(isAuto) {
+            try {
+                const res = await fetch(`${API_URL}/api/control-mode`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode: isAuto ? 'auto' : 'manual' })
+                });
+                
+                const data = await res.json();
+                if (data.success) {
+                    // UI akan diupdate via WebSocket event
+                    showAlert(`Mode berhasil diubah ke ${isAuto ? 'Otomatis' : 'Manual'}`, 'success');
+                } else {
+                    showAlert('Gagal mengubah mode: ' + data.error, 'error');
+                }
+            } catch (error) {
+                console.error('Error changing mode:', error);
+                showAlert('Terjadi kesalahan saat mengubah mode', 'error');
+            }
+        }
+        
+        // Update mode UI
+        function updateModeUI() {
+            const autoBtn = document.getElementById('autoMode');
+            const manualBtn = document.getElementById('manualMode');
+            
+            if (isAutoMode) {
+                autoBtn.classList.add('active');
+                manualBtn.classList.remove('active');
+                operationModeEl.textContent = 'Otomatis';
+                Object.values(pumpButtons).forEach(btn => btn.disabled = true);
+            } else {
+                autoBtn.classList.remove('active');
+                manualBtn.classList.add('active');
+                operationModeEl.textContent = 'Manual';
+                Object.values(pumpButtons).forEach(btn => btn.disabled = false);
+            }
+        }
+        
+        // Load history data - SUPER SAFE VERSION
+        async function loadHistory() {
+            const limit = document.getElementById('historyLimit').value;
+            const offset = currentPage * limit;
+            
+            try {
+                const res = await fetch(`${API_URL}/api/sensors/history?limit=${limit}&offset=${offset}`);
+                const data = await res.json();
+                
+                if (data.success) {
+                    const tbody = document.getElementById('historyTableBody');
+                    tbody.innerHTML = '';
+                    
+                    if (data.data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;">Tidak ada data</td></tr>';
+                        return;
+                    }
+                    
+                    data.data.forEach((row, index) => {
+                        const tr = document.createElement('tr');
+                        const timestamp = new Date(row.timestamp).toLocaleString('id-ID');
+                        
+                        // Safe conversion dengan fallback
+                        const phValue = parseFloat(row.ph_value);
+                        const tdsValue = parseInt(row.tds_value);
+                        const doValue = parseFloat(row.do_value);
+                        
+                        tr.innerHTML = `
+                            <td>${offset + index + 1}</td>
+                            <td>${timestamp}</td>
+                            <td>${!isNaN(phValue) ? phValue.toFixed(2) : '--'}</td>
+                            <td>${!isNaN(tdsValue) ? tdsValue : '--'}</td>
+                            <td>${!isNaN(doValue) ? doValue.toFixed(2) : '--'}</td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                    
+                    updatePagination(data.pagination);
+                }
+            } catch (error) {
+                console.error('Error loading history:', error);
+                showAlert('Gagal memuat riwayat data', 'error');
+            }
+        }
+        
+        // Update pagination
+        function updatePagination(pagination) {
+            const paginationEl = document.getElementById('historyPagination');
+            paginationEl.innerHTML = '';
+            
+            const prevBtn = document.createElement('button');
+            prevBtn.textContent = '← Sebelumnya';
+            prevBtn.disabled = currentPage === 0;
+            prevBtn.onclick = () => {
+                currentPage--;
+                loadHistory();
+            };
+            paginationEl.appendChild(prevBtn);
+            
+            const pageInfo = document.createElement('span');
+            pageInfo.textContent = `Halaman ${currentPage + 1}`;
+            pageInfo.style.padding = '8px 16px';
+            paginationEl.appendChild(pageInfo);
+            
+            const nextBtn = document.createElement('button');
+            nextBtn.textContent = 'Selanjutnya →';
+            nextBtn.disabled = !pagination.hasMore;
+            nextBtn.onclick = () => {
+                currentPage++;
+                loadHistory();
+            };
+            paginationEl.appendChild(nextBtn);
+        }
+        
+        // Load statistics - SUPER SAFE VERSION
+        async function loadStatistics() {
+            const period = document.getElementById('statsPeriod').value;
+            
+            try {
+                const res = await fetch(`${API_URL}/api/sensors/stats?period=${period}`);
+                const data = await res.json();
+                
+                if (data.success) {
+                    const stats = data.data;
+                    
+                    // Safe conversion dengan fallback
+                    const totalReadings = parseInt(stats.total_readings) || 0;
+                    const avgPh = parseFloat(stats.avg_ph);
+                    const avgTds = parseInt(stats.avg_tds);
+                    const avgDo = parseFloat(stats.avg_do);
+                    
+                    document.getElementById('totalReadings').textContent = totalReadings;
+                    document.getElementById('avgPh').textContent = !isNaN(avgPh) ? avgPh.toFixed(2) : '--';
+                    document.getElementById('avgTds').textContent = !isNaN(avgTds) ? Math.round(avgTds) : '--';
+                    document.getElementById('avgDo').textContent = !isNaN(avgDo) ? avgDo.toFixed(2) : '--';
+                }
+            } catch (error) {
+                console.error('Error loading statistics:', error);
+                showAlert('Gagal memuat statistik', 'error');
+            }
+        }
+        
+        // Load trend chart
+        async function loadTrendChart() {
+            try {
+                const res = await fetch(`${API_URL}/api/sensors/hourly?hours=24`);
+                const data = await res.json();
+                
+                if (data.success) {
+                    const labels = data.data.map(row => {
+                        const date = new Date(row.hour);
+                        return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                    });
+                    
+                    const phData = data.data.map(row => row.avg_ph);
+                    const tdsData = data.data.map(row => row.avg_tds);
+                    const doData = data.data.map(row => row.avg_do);
+                    
+                    const ctx = document.getElementById('trendChart').getContext('2d');
+                    
+                    if (trendChart) {
+                        trendChart.destroy();
+                    }
+                    
+                    trendChart = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: labels,
+                            datasets: [
+                                {
+                                    label: 'pH',
+                                    data: phData,
+                                    borderColor: '#9b59b6',
+                                    backgroundColor: 'rgba(155, 89, 182, 0.1)',
+                                    tension: 0.4
+                                },
+                                {
+                                    label: 'TDS',
+                                    data: tdsData,
+                                    borderColor: '#3498db',
+                                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                                    tension: 0.4,
+                                    yAxisID: 'y1'
+                                },
+                                {
+                                    label: 'DO',
+                                    data: doData,
+                                    borderColor: '#1abc9c',
+                                    backgroundColor: 'rgba(26, 188, 156, 0.1)',
+                                    tension: 0.4
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: {
+                                mode: 'index',
+                                intersect: false
+                            },
+                            scales: {
+                                y: {
+                                    type: 'linear',
+                                    display: true,
+                                    position: 'left',
+                                    title: {
+                                        display: true,
+                                        text: 'pH & DO'
+                                    }
+                                },
+                                y1: {
+                                    type: 'linear',
+                                    display: true,
+                                    position: 'right',
+                                    title: {
+                                        display: true,
+                                        text: 'TDS'
+                                    },
+                                    grid: {
+                                        drawOnChartArea: false
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading trend chart:', error);
+                showAlert('Gagal memuat grafik', 'error');
+            }
+        }
+        
+        // Load logs
+        async function loadLogs() {
+            const type = document.getElementById('logType').value;
+            const url = type ? `${API_URL}/api/logs?type=${type}&limit=50` : `${API_URL}/api/logs?limit=50`;
+            
+            try {
+                const res = await fetch(url);
+                const data = await res.json();
+                
+                if (data.success) {
+                    const tbody = document.getElementById('logsTableBody');
+                    tbody.innerHTML = '';
+                    
+                    if (data.data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="3" style="text-align: center;">Tidak ada log</td></tr>';
+                        return;
+                    }
+                    
+                    data.data.forEach(row => {
+                        const tr = document.createElement('tr');
+                        const timestamp = new Date(row.timestamp).toLocaleString('id-ID');
+                        tr.innerHTML = `
+                            <td>${timestamp}</td>
+                            <td>${row.activity_type}</td>
+                            <td>${row.description}</td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading logs:', error);
+                showAlert('Gagal memuat log aktivitas', 'error');
+            }
+        }
+        
+        // Export data to CSV
+        async function exportData() {
+            try {
+                window.open(`${API_URL}/api/export/csv`, '_blank');
+                showAlert('Export data berhasil', 'success');
+            } catch (error) {
+                console.error('Error exporting data:', error);
+                showAlert('Gagal export data', 'error');
+            }
+        }
+        
+        // Event listeners
+        document.getElementById('autoMode').addEventListener('click', () => toggleMode(true));
+        document.getElementById('manualMode').addEventListener('click', () => toggleMode(false));
+        
+        Object.keys(pumpButtons).forEach(pumpName => {
+            pumpButtons[pumpName].addEventListener('click', () => togglePump(pumpName));
+        });
+        
+        // Initialize
+        console.log('Dashboard initialized - Connecting to port 3001');
+        console.log('API URL:', API_URL);
+    </script>
+</body>
+</html>
